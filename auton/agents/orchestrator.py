@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from auton.agents.experimenter import ExperimenterAgent
+from auton.llm.anthropic_client import AnthropicCodingClient
 from auton.llm.client import ZhipuCodingClient
 from auton.llm.tool_registry import ToolRegistry
 from auton.memory.store import MemoryStore
@@ -25,12 +26,12 @@ class OrchestratorAgent:
         self,
         memory: MemoryStore,
         output_dir: Path,
-        llm_client: Optional[ZhipuCodingClient] = None,
+        llm_client: Optional[Any] = None,
     ):
         self.memory = memory
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.llm = llm_client
+        self.llm = llm_client or AnthropicCodingClient()
         self.tools = ToolRegistry()
         self._register_tools()
 
