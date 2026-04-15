@@ -8,6 +8,8 @@ from auton.llm.anthropic_client import AnthropicCodingClient
 from auton.llm.client import ZhipuCodingClient
 from auton.llm.tool_registry import ToolRegistry
 from auton.memory.store import MemoryStore
+from auton.mcp.manager import MCPManager
+from auton.mcp.tools import build_mcp_tools
 from auton.tools.data.profiler import profile_data
 
 
@@ -27,6 +29,7 @@ class OrchestratorAgent:
         memory: MemoryStore,
         output_dir: Path,
         llm_client: Optional[Any] = None,
+        mcp_config_path: Optional[Path] = None,
     ):
         self.memory = memory
         self.output_dir = Path(output_dir)
@@ -34,6 +37,24 @@ class OrchestratorAgent:
         self.llm = llm_client or AnthropicCodingClient()
         self.tools = ToolRegistry()
         self._register_tools()
+        self.mcp_manager: Optional[MCPManager] = None
+        self.mcp_config_path = mcp_config_path
+
+    async def initialize(self):
+        """Connect to MCP servers if configured."""
+        if self.mcp_config_path and self.mcp_config_path.exists():
+            self.mcp_manager = MCPManager(self.mcp_config_path)
+            await self.mcp_manager.connect_all()
+            build_mcp_tools(self.mcp_manager, self.tools)
+            self.memory.add(
+                f"MCP servers connected: {list(self.mcp_manager.tools.keys())}",
+                agent_id="orchestrator",
+            )
+
+    async def close(self):
+        if self.mcp_manager:
+            await self.mcp_manager.disconnect_all()
+            self.mcp_manager = None
 
     def _register_tools(self):
         self.tools.register(
@@ -131,7 +152,7 @@ class OrchestratorAgent:
         )
         return result
 
-    def chat(self, messages: List[Dict[str, str]]) -> str:
+    async def chat(self, messages: List[Dict[str, str]]) -> str:
         if self.llm is None:
             raise RuntimeError("LLM client is not configured")
 
@@ -151,7 +172,7 @@ class OrchestratorAgent:
                 name = tc["function"]["name"]
                 args = tc["function"]["arguments"]
                 try:
-                    result = self.tools.call(name, args)
+                    result = await self.tools.call_async(name, args)
                     result_text = json.dumps(result, ensure_ascii=False, default=str)
                 except Exception as e:
                     result_text = f"Error: {e}"

@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from auton.agents.orchestrator import OrchestratorAgent
 from auton.memory.store import MemoryStore
 
@@ -30,7 +32,8 @@ def test_orchestrator_runs_experiment_directly(tmp_path):
     assert "experiment_id" in result
 
 
-def test_orchestrator_chat_with_tool_calls(mocker, tmp_path):
+@pytest.mark.asyncio
+async def test_orchestrator_chat_with_tool_calls(mocker, tmp_path):
     memory = _make_mock_memory()
 
     # Mock LLM: first call asks for run_experiment, second call gives summary
@@ -70,6 +73,8 @@ def test_orchestrator_chat_with_tool_calls(mocker, tmp_path):
         output_dir=tmp_path,
         llm_client=mock_llm,
     )
-    reply = orch.chat([{"role": "user", "content": "Run experiment on my sales data"}])
+    reply = await orch.chat(
+        [{"role": "user", "content": "Run experiment on my sales data"}]
+    )
     assert "Experiment completed" in reply
     assert mock_llm.chat.call_count == 2

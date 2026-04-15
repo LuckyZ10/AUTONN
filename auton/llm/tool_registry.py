@@ -1,3 +1,5 @@
+import asyncio
+import inspect
 import json
 from typing import Any, Callable, Dict, List
 
@@ -35,6 +37,15 @@ class ToolRegistry:
             raise ValueError(f"Tool {name} not found")
         arguments = json.loads(arguments_json)
         return self._tools[name](**arguments)
+
+    async def call_async(self, name: str, arguments_json: str) -> Any:
+        if name not in self._tools:
+            raise ValueError(f"Tool {name} not found")
+        arguments = json.loads(arguments_json)
+        result = self._tools[name](**arguments)
+        if inspect.iscoroutine(result):
+            return await result
+        return result
 
     def __contains__(self, name: str) -> bool:
         return name in self._tools
