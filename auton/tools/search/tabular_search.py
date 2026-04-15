@@ -61,10 +61,14 @@ class TabularSearch:
             eval_metric=self.eval_metric,
         )
 
+        # Exclude XGB to avoid sklearn 1.6+ / xgboost 2.x __sklearn_tags__ crash
+        excluded_models = ["XGB", "FASTAI"]
+
         predictor.fit(
             train_data=train_df,
             presets=self.preset,
             time_limit=self.time_limit,
+            excluded_model_types=excluded_models,
         )
 
         # Evaluate on test set
