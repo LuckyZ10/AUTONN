@@ -22,8 +22,16 @@ class AnthropicCodingClient:
         tools: Optional[List[Dict[str, Any]]] = None,
         temperature: float = 0.7,
     ) -> Dict[str, Any]:
-        # Convert OpenAI-style messages to Anthropic format
-        anthropic_messages = self._convert_messages(messages)
+        # Extract system message for Anthropic top-level system param
+        system_text = ""
+        filtered_messages = []
+        for m in messages:
+            if m.get("role") == "system":
+                system_text = m.get("content", "")
+            else:
+                filtered_messages.append(m)
+
+        anthropic_messages = self._convert_messages(filtered_messages)
         anthropic_tools = self._convert_tools(tools) if tools else []
 
         kwargs: Dict[str, Any] = {
@@ -32,6 +40,8 @@ class AnthropicCodingClient:
             "max_tokens": self.settings.anthropic_max_tokens,
             "temperature": temperature,
         }
+        if system_text:
+            kwargs["system"] = system_text
         if anthropic_tools:
             kwargs["tools"] = anthropic_tools
 
@@ -92,13 +102,8 @@ class AnthropicCodingClient:
                     )
                 result.append({"role": "assistant", "content": content_blocks})
             else:
-                # system / user / plain assistant
-                if role == "system":
-                    # Anthropic handles system via top-level param, but in messages we can keep it
-                    # Many proxies accept system as a message; we'll pass it through.
-                    result.append({"role": "system", "content": content})
-                else:
-                    result.append({"role": role, "content": content})
+                # user / plain assistant (system already filtered out by caller)
+                result.append({"role": role, "content": content})
         return result
 
     @staticmethod
