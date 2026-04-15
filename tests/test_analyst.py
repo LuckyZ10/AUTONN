@@ -3,10 +3,15 @@ os.environ["OPENAI_API_KEY"] = "test-key"
 
 import numpy as np
 from pathlib import Path
+from unittest.mock import MagicMock
 from auton.agents.analyst import AnalystAgent
-from auton.memory.store import MemoryStore
 from auton.tools.analysis.evaluator import ModelEvaluator
 from auton.tools.analysis.report_generator import ReportGenerator
+
+
+def _make_analyst():
+    memory = MagicMock()
+    return AnalystAgent(memory=memory)
 
 
 def test_evaluator_classification():
@@ -50,8 +55,7 @@ def test_report_generator(tmp_path):
 
 
 def test_analyst_generate_report(tmp_path):
-    memory = MemoryStore()
-    analyst = AnalystAgent(memory=memory)
+    analyst = _make_analyst()
     results = {
         "profile": {"n_rows": 100, "n_columns": 5, "time_column_candidates": [], "frequency": None},
         "search_result": {"best_model": "XGBoost", "leaderboard": []},
@@ -62,8 +66,7 @@ def test_analyst_generate_report(tmp_path):
 
 
 def test_analyst_compare():
-    memory = MemoryStore()
-    analyst = AnalystAgent(memory=memory)
+    analyst = _make_analyst()
     results = [
         {"model_name": "A", "metrics": {"rmse": 1.5}},
         {"model_name": "B", "metrics": {"rmse": 1.2}},
