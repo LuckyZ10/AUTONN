@@ -9,6 +9,7 @@ from auton.cli import chat_mode
 async def test_chat_mode_exits_on_quit(mocker, tmp_path):
     os.environ["ANTHROPIC_API_KEY"] = "test-key"
     os.environ["ZHIPU_API_KEY"] = "zhipu-key"
+    os.environ["OPENAI_API_KEY"] = "test-openai-key"
 
     mock_input = mocker.patch("builtins.input", side_effect=["hello", "quit"])
     mock_print = mocker.patch("builtins.print")

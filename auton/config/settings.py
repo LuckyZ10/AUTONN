@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    model_config = ConfigDict(case_sensitive=False)
+    model_config = ConfigDict(case_sensitive=False, env_file=".env", env_file_encoding="utf-8")
 
     # Anthropic-compatible (same as local Claude Code)
     anthropic_api_key: str

@@ -42,10 +42,14 @@ class ToolRegistry:
         if name not in self._tools:
             raise ValueError(f"Tool {name} not found")
         arguments = json.loads(arguments_json)
-        result = self._tools[name](**arguments)
+        func = self._tools[name]
+        result = func(**arguments)
         if inspect.iscoroutine(result):
             return await result
-        return result
+        if inspect.isawaitable(result):
+            return await result
+        # Sync function — run in thread to avoid blocking the event loop
+        return await asyncio.to_thread(func, **arguments)
 
     def __contains__(self, name: str) -> bool:
         return name in self._tools
