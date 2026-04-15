@@ -117,6 +117,17 @@ def main():
         "--output-dir", default="./experiments", help="Output directory"
     )
 
+    # Auto-research mode
+    auto_parser = subparsers.add_parser("auto", help="Run automated research loop")
+    auto_parser.add_argument("--data", required=True, help="Path to CSV data file")
+    auto_parser.add_argument("--target", required=True, help="Target column name")
+    auto_parser.add_argument("--timestamp", help="Timestamp column (for time series)")
+    auto_parser.add_argument("--id-column", default="id", help="ID column name")
+    auto_parser.add_argument("--max-iterations", type=int, default=2, help="Max research iterations")
+    auto_parser.add_argument("--preset", default="medium_quality", help="Quality preset")
+    auto_parser.add_argument("--time-limit", type=int, default=300, help="Time limit per model (seconds)")
+    auto_parser.add_argument("--output-dir", default="./experiments", help="Output directory")
+
     args = parser.parse_args()
 
     if args.command == "chat":
@@ -144,6 +155,24 @@ def main():
         print(f"Experiment completed: {result['experiment_id']}")
         print(f"Best model: {result['search_result']['best_model']}")
         print(f"Output: {result['output_dir']}")
+    elif args.command == "auto":
+        memory = MemoryStore()
+        orch = OrchestratorAgent(memory=memory, output_dir=Path(args.output_dir))
+        result = orch.auto_research(
+            data_path=args.data,
+            target=args.target,
+            timestamp=args.timestamp,
+            id_column=args.id_column,
+            max_iterations=args.max_iterations,
+            preset=args.preset,
+            time_limit=args.time_limit,
+        )
+        print(f"Task Type: {result['task_type']}")
+        print(f"Iterations: {result['total_iterations']}")
+        for exp in result.get("experiments", []):
+            print(f"  Experiment {exp['experiment_id']}: best_model={exp['search_result'].get('best_model')}")
+        if result.get("report_path"):
+            print(f"Report: {result['report_path']}")
     else:
         parser.print_help()
 

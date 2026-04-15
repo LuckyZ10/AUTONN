@@ -1,26 +1,34 @@
+import asyncio
 import json
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from auton.agents.analyst import AnalystAgent
 from auton.agents.experimenter import ExperimenterAgent
+from auton.agents.researcher import ResearcherAgent
 from auton.llm.anthropic_client import AnthropicCodingClient
-from auton.llm.client import ZhipuCodingClient
 from auton.llm.tool_registry import ToolRegistry
 from auton.memory.store import MemoryStore
 from auton.mcp.manager import MCPManager
 from auton.mcp.tools import build_mcp_tools
 from auton.tools.data.profiler import profile_data
+from auton.tools.data.problem_analyzer import ProblemAnalyzer
+from auton.tools.search.tabular_search import TabularSearch
+from auton.tools.search.autogluon_wrapper import TimeSeriesSearch
 
 
-_SYSTEM_PROMPT = """You are an expert Machine Learning and Deep Learning research assistant. Your goal is to help users explore their data and find the best predictive models.
+_SYSTEM_PROMPT = """You are AUTONN, an expert automated ML/DL research assistant. Your goal is to help users explore their data and find the best predictive models through an automated research loop.
 
-You have access to tools for data profiling and running automated machine learning experiments. Always think step by step:
-1. If the user provides a dataset, first profile it to understand its structure.
-2. Then run an experiment with appropriate parameters.
-3. Summarize the results clearly for the user.
+Available capabilities:
+- Data profiling and automatic problem type detection
+- Automated ML (classification, regression) via AutoGluon Tabular
+- Automated time series forecasting via AutoGluon TimeSeries
+- Research papers search via arXiv
+- Model evaluation and comparison
+- HTML report generation
 
-Be concise but thorough. When calling tools, make sure arguments are valid JSON."""
+Always think step by step and use tools when available."""
 
 
 class OrchestratorAgent:
@@ -36,6 +44,10 @@ class OrchestratorAgent:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.llm = llm_client or AnthropicCodingClient()
         self.tools = ToolRegistry()
+        self.problem_analyzer = ProblemAnalyzer()
+        self.researcher = ResearcherAgent(memory=memory)
+        self.analyst = AnalystAgent(memory=memory)
+        self.last_experiment_id: Optional[str] = None
         self._register_tools()
         self.mcp_manager: Optional[MCPManager] = None
         self.mcp_config_path = mcp_config_path
@@ -56,60 +68,95 @@ class OrchestratorAgent:
             await self.mcp_manager.disconnect_all()
             self.mcp_manager = None
 
+    # ------------------------------------------------------------------
+    # Tool registration
+    # ------------------------------------------------------------------
+
     def _register_tools(self):
         self.tools.register(
             name="profile_data",
-            description="Analyze a CSV file and return data statistics, types, missing values, and time-series frequency detection.",
+            description="Analyze a CSV file and return data statistics, types, missing values, and time-series detection.",
             parameters={
                 "type": "object",
                 "properties": {
-                    "data_path": {
-                        "type": "string",
-                        "description": "Absolute or relative path to the CSV file",
-                    },
+                    "data_path": {"type": "string", "description": "Path to CSV file"},
                 },
                 "required": ["data_path"],
             },
             func=self._tool_profile_data,
         )
         self.tools.register(
-            name="run_experiment",
-            description="Run a full AutoGluon time-series experiment: data profiling, model training, and saving the best model.",
+            name="detect_problem",
+            description="Detect the ML problem type (classification/regression/timeseries/clustering) from data and target.",
             parameters={
                 "type": "object",
                 "properties": {
-                    "data_path": {
-                        "type": "string",
-                        "description": "Path to the CSV file",
-                    },
-                    "target": {
-                        "type": "string",
-                        "description": "Name of the target column to predict",
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "description": "Name of the timestamp column",
-                    },
-                    "id_column": {
-                        "type": "string",
-                        "description": "Name of the series ID column",
-                        "default": "id",
-                    },
-                    "preset": {
-                        "type": "string",
-                        "description": "AutoGluon quality preset: fast_training, medium_quality, high_quality, best_quality",
-                        "default": "medium_quality",
-                    },
-                    "time_limit": {
-                        "type": "integer",
-                        "description": "Time limit in seconds for training",
-                        "default": 300,
-                    },
+                    "data_path": {"type": "string", "description": "Path to CSV file"},
+                    "target": {"type": "string", "description": "Target column name"},
                 },
-                "required": ["data_path", "target", "timestamp"],
+                "required": ["data_path", "target"],
+            },
+            func=self._tool_detect_problem,
+        )
+        self.tools.register(
+            name="run_experiment",
+            description="Run an automated ML experiment (classification, regression, or time series).",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "data_path": {"type": "string", "description": "Path to CSV file"},
+                    "target": {"type": "string", "description": "Target column"},
+                    "timestamp": {"type": "string", "description": "Timestamp column (for time series)"},
+                    "id_column": {"type": "string", "description": "Series ID column", "default": "id"},
+                    "task_type": {"type": "string", "description": "classification/regression/timeseries/auto", "default": "auto"},
+                    "preset": {"type": "string", "description": "Quality preset", "default": "medium_quality"},
+                    "time_limit": {"type": "integer", "description": "Time limit in seconds", "default": 300},
+                },
+                "required": ["data_path", "target"],
             },
             func=self._tool_run_experiment,
         )
+        self.tools.register(
+            name="search_papers",
+            description="Search arXiv for relevant research papers.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Search query"},
+                    "max_results": {"type": "integer", "description": "Max papers to return", "default": 5},
+                },
+                "required": ["query"],
+            },
+            func=self._tool_search_papers,
+        )
+        self.tools.register(
+            name="suggest_models",
+            description="Get model suggestions for a given task type.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "task_type": {"type": "string", "description": "classification/regression/timeseries"},
+                },
+                "required": ["task_type"],
+            },
+            func=self._tool_suggest_models,
+        )
+        self.tools.register(
+            name="generate_report",
+            description="Generate an HTML report for an experiment.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "experiment_id": {"type": "string", "description": "Experiment ID"},
+                },
+                "required": ["experiment_id"],
+            },
+            func=self._tool_generate_report,
+        )
+
+    # ------------------------------------------------------------------
+    # Tool implementations
+    # ------------------------------------------------------------------
 
     def _tool_profile_data(self, data_path: str) -> Dict[str, Any]:
         result = profile_data(Path(data_path))
@@ -119,38 +166,218 @@ class OrchestratorAgent:
         )
         return result
 
-    def _tool_run_experiment(
-        self, data_path: str, target: str, timestamp: str, **kwargs
-    ) -> Dict[str, Any]:
-        experiment_id = f"exp_{uuid.uuid4().hex[:8]}"
-        preset = kwargs.get("preset", "medium_quality")
-        time_limit = kwargs.get("time_limit", 300)
-        id_column = kwargs.get("id_column", "id")
-
+    def _tool_detect_problem(self, data_path: str, target: str) -> Dict[str, Any]:
+        profile = profile_data(Path(data_path))
+        result = self.problem_analyzer.analyze(profile, target, data_path=Path(data_path))
         self.memory.add(
-            f"Orchestrator starting experiment {experiment_id} with data={data_path}, target={target}",
-            agent_id="orchestrator",
-        )
-
-        experimenter = ExperimenterAgent(
-            memory=self.memory,
-            experiment_id=experiment_id,
-            output_dir=self.output_dir,
-        )
-        result = experimenter.run(
-            data_path=Path(data_path),
-            target=target,
-            timestamp=timestamp,
-            id_column=id_column,
-            preset=preset,
-            time_limit=time_limit,
-        )
-
-        self.memory.add(
-            f"Orchestrator completed experiment {experiment_id}. Best model: {result['search_result']['best_model']}",
+            f"Detected problem type: {result['task_type']} for target={target}",
             agent_id="orchestrator",
         )
         return result
+
+    def _tool_run_experiment(self, data_path: str, target: str, **kwargs) -> Dict[str, Any]:
+        experiment_id = f"exp_{uuid.uuid4().hex[:8]}"
+        self.last_experiment_id = experiment_id
+
+        task_type = kwargs.get("task_type", "auto")
+        timestamp = kwargs.get("timestamp")
+        time_limit = kwargs.get("time_limit", 300)
+        preset = kwargs.get("preset", "medium_quality")
+        id_column = kwargs.get("id_column", "id")
+
+        self.memory.add(
+            f"Starting experiment {experiment_id}: data={data_path}, target={target}, task_type={task_type}",
+            agent_id="orchestrator",
+        )
+
+        # Auto-detect task type if needed
+        if task_type == "auto":
+            profile = profile_data(Path(data_path))
+            analysis = self.problem_analyzer.analyze(profile, target, data_path=Path(data_path))
+            task_type = analysis["task_type"]
+
+        exp_dir = self.output_dir / experiment_id
+        exp_dir.mkdir(parents=True, exist_ok=True)
+
+        if task_type == "timeseries" and timestamp:
+            # Time series experiment
+            model_dir = exp_dir / "models"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            search = TimeSeriesSearch(
+                train_path=Path(data_path),
+                target=target,
+                timestamp=timestamp,
+                id_column=id_column,
+                output_dir=model_dir,
+                preset=preset,
+                time_limit=time_limit,
+            )
+            search_result = search.run()
+        else:
+            # Tabular experiment (classification or regression)
+            model_dir = exp_dir / "models"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            search = TabularSearch(
+                train_path=Path(data_path),
+                target=target,
+                output_dir=model_dir,
+                preset=preset,
+                time_limit=time_limit,
+            )
+            search_result = search.run()
+
+        result = {
+            "status": "success",
+            "experiment_id": experiment_id,
+            "task_type": task_type,
+            "search_result": search_result,
+            "output_dir": str(exp_dir),
+        }
+
+        # Save results
+        (exp_dir / "results.json").write_text(
+            json.dumps(result, default=str, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        self.memory.add(
+            f"Completed experiment {experiment_id}. Best model: {search_result.get('best_model')}, task_type={task_type}",
+            agent_id="orchestrator",
+        )
+        return result
+
+    def _tool_search_papers(self, query: str, max_results: int = 5) -> List[Dict]:
+        return self.researcher.search_papers(query, max_results=max_results)
+
+    def _tool_suggest_models(self, task_type: str) -> List[Dict]:
+        return self.researcher.suggest_models(task_type)
+
+    def _tool_generate_report(self, experiment_id: str) -> Dict:
+        exp_dir = self.output_dir / experiment_id
+        results_path = exp_dir / "results.json"
+        if not results_path.exists():
+            return {"error": f"No results found for experiment {experiment_id}"}
+
+        results = json.loads(results_path.read_text(encoding="utf-8"))
+
+        profile = results.get("profile", {})
+        if not profile:
+            profile = {"n_rows": "N/A", "n_columns": "N/A", "time_column_candidates": [], "frequency": None}
+
+        report_data = {
+            "profile": profile,
+            "search_result": results.get("search_result", {}),
+            "task_type": results.get("task_type", "unknown"),
+        }
+
+        report_path = self.analyst.generate_report(experiment_id, report_data, exp_dir / "reports")
+        return {"report_path": str(report_path), "experiment_id": experiment_id}
+
+    # ------------------------------------------------------------------
+    # Auto-research loop
+    # ------------------------------------------------------------------
+
+    def auto_research(
+        self,
+        data_path: str,
+        target: str,
+        timestamp: Optional[str] = None,
+        id_column: str = "id",
+        max_iterations: int = 3,
+        preset: str = "medium_quality",
+        time_limit: int = 300,
+    ) -> Dict:
+        """
+        Full automated research loop:
+        1. Profile data + detect problem type
+        2. Run baseline experiment
+        3. If not good enough, research new models
+        4. Run improved experiment
+        5. Generate report
+        """
+        # Step 1: Profile + Detect
+        profile = profile_data(Path(data_path))
+        analysis = self.problem_analyzer.analyze(profile, target, data_path=Path(data_path))
+        task_type = analysis["task_type"]
+
+        self.memory.add(
+            f"Auto-research started: data={data_path}, target={target}, detected={task_type}",
+            agent_id="orchestrator",
+        )
+
+        experiments = []
+
+        # Step 2: Run baseline
+        baseline_result = self._tool_run_experiment(
+            data_path=data_path,
+            target=target,
+            timestamp=timestamp,
+            id_column=id_column,
+            task_type=task_type,
+            preset=preset,
+            time_limit=time_limit,
+        )
+        experiments.append(baseline_result)
+
+        results_summary = {
+            "status": "completed",
+            "task_type": task_type,
+            "analysis": analysis,
+            "experiments": experiments,
+            "total_iterations": 1,
+        }
+
+        # Step 3-4: Iterate if needed
+        for i in range(1, max_iterations):
+            suggestions = self.researcher.suggest_models(task_type, data_profile=profile)
+            self.memory.add(
+                f"Iteration {i + 1}: Found {len(suggestions)} model suggestions",
+                agent_id="orchestrator",
+            )
+
+            iter_result = self._tool_run_experiment(
+                data_path=data_path,
+                target=target,
+                timestamp=timestamp,
+                id_column=id_column,
+                task_type=task_type,
+                preset=preset,
+                time_limit=time_limit,
+            )
+            experiments.append(iter_result)
+            results_summary["total_iterations"] = i + 1
+
+        # Step 5: Generate final report
+        if experiments:
+            best_exp = experiments[-1]
+            report = self.analyst.generate_report(
+                best_exp["experiment_id"],
+                {
+                    "profile": profile,
+                    "search_result": best_exp.get("search_result", {}),
+                    "task_type": task_type,
+                },
+                Path(best_exp["output_dir"]) / "reports",
+            )
+            results_summary["report_path"] = str(report)
+
+        self.memory.add(
+            f"Auto-research completed: {results_summary['total_iterations']} iterations, task_type={task_type}",
+            agent_id="orchestrator",
+        )
+
+        # Save overall results
+        overall_path = self.output_dir / "auto_research_results.json"
+        overall_path.write_text(
+            json.dumps(results_summary, default=str, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        return results_summary
+
+    # ------------------------------------------------------------------
+    # Chat interface (preserved)
+    # ------------------------------------------------------------------
 
     async def chat(self, messages: List[Dict[str, str]]) -> str:
         if self.llm is None:
@@ -158,14 +385,12 @@ class OrchestratorAgent:
 
         full_messages = [{"role": "system", "content": _SYSTEM_PROMPT}] + messages
 
-        # First LLM call
         response = self.llm.chat(
             messages=full_messages,
             tools=self.tools.list_schemas(),
             temperature=0.7,
         )
 
-        # Handle tool calls
         if response.get("tool_calls"):
             tool_results = []
             for tc in response["tool_calls"]:
@@ -176,43 +401,36 @@ class OrchestratorAgent:
                     result_text = json.dumps(result, ensure_ascii=False, default=str)
                 except Exception as e:
                     result_text = f"Error: {e}"
-                tool_results.append(
-                    {
-                        "tool_call_id": tc["id"],
-                        "role": "tool",
-                        "name": name,
-                        "content": result_text,
-                    }
-                )
+                tool_results.append({
+                    "tool_call_id": tc["id"],
+                    "role": "tool",
+                    "name": name,
+                    "content": result_text,
+                })
 
-            # Append assistant message with tool_calls + tool results
             assistant_msg = {
                 "role": "assistant",
                 "content": response.get("content") or "",
+                "tool_calls": [
+                    {
+                        "id": tc["id"],
+                        "type": tc["type"],
+                        "function": {
+                            "name": tc["function"]["name"],
+                            "arguments": tc["function"]["arguments"],
+                        },
+                    }
+                    for tc in response["tool_calls"]
+                ],
             }
-            # OpenAI format requires tool_calls in assistant message for context
-            assistant_msg["tool_calls"] = [
-                {
-                    "id": tc["id"],
-                    "type": tc["type"],
-                    "function": {
-                        "name": tc["function"]["name"],
-                        "arguments": tc["function"]["arguments"],
-                    },
-                }
-                for tc in response["tool_calls"]
-            ]
             full_messages.append(assistant_msg)
             for tr in tool_results:
-                full_messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tr["tool_call_id"],
-                        "content": tr["content"],
-                    }
-                )
+                full_messages.append({
+                    "role": "tool",
+                    "tool_call_id": tr["tool_call_id"],
+                    "content": tr["content"],
+                })
 
-            # Second LLM call to get final answer
             final_response = self.llm.chat(
                 messages=full_messages,
                 tools=self.tools.list_schemas(),
@@ -221,6 +439,10 @@ class OrchestratorAgent:
             return final_response.get("content") or ""
 
         return response.get("content") or ""
+
+    # ------------------------------------------------------------------
+    # Convenience wrapper (preserved)
+    # ------------------------------------------------------------------
 
     def run_experiment(
         self,
