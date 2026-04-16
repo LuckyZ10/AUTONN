@@ -1,10 +1,16 @@
+import importlib.util
 from pathlib import Path
 
+import pytest
+
 from auton.tools.search.autogluon_wrapper import TimeSeriesSearch
+
+has_autogluon = importlib.util.find_spec("autogluon") is not None
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
 def test_timeseries_search_fit_and_save(tmp_path):
     search = TimeSeriesSearch(
         train_path=FIXTURES / "sample.csv",

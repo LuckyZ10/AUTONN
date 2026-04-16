@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from auton.config import Settings
 
@@ -11,4 +12,4 @@ def test_settings_loads_from_env():
     assert settings.anthropic_api_key == "ant-test-key-123"
     assert settings.anthropic_model == "glm-5.1"
     assert settings.zhipu_api_key == "zhipu-test-key-123"
-    assert str(settings.experiment_dir) == "/tmp/auton_experiments"
+    assert str(settings.experiment_dir) == str(Path("/tmp/auton_experiments"))

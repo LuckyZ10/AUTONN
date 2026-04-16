@@ -1,4 +1,5 @@
 """Integration tests: end-to-end auto_research with real data."""
+import importlib.util
 import os
 
 os.environ.setdefault("OPENAI_API_KEY", "test-key")
@@ -7,12 +8,16 @@ os.environ.setdefault("ANTHROPIC_API_KEY", "test-key")
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from auton.agents.orchestrator import OrchestratorAgent
 from auton.memory.store import MemoryStore
 from auton.tools.analysis.report_generator import ReportGenerator
 from auton.tools.data.problem_analyzer import ProblemAnalyzer
 from auton.tools.data.profiler import profile_data
 from auton.tools.search.tabular_search import TabularSearch
+
+has_autogluon = importlib.util.find_spec("autogluon") is not None
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -30,6 +35,7 @@ def _make_mock_llm():
 class TestEndToEndClassification:
     """End-to-end test: Iris classification."""
 
+    @pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
     def test_profile_detect_and_classify(self, tmp_path):
         # 1. Profile
         profile = profile_data(FIXTURES / "iris.csv")
@@ -54,6 +60,7 @@ class TestEndToEndClassification:
         assert "best_model" in result
         assert result["problem_type"] == "multiclass"
 
+    @pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
     def test_auto_research_iris(self, tmp_path):
         memory = _make_mock_memory()
         llm = _make_mock_llm()
@@ -74,6 +81,7 @@ class TestEndToEndClassification:
 class TestEndToEndRegression:
     """End-to-end test: Housing regression."""
 
+    @pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
     def test_profile_detect_and_regress(self, tmp_path):
         profile = profile_data(FIXTURES / "housing.csv")
         assert profile["n_rows"] == 500
@@ -93,6 +101,7 @@ class TestEndToEndRegression:
         assert "best_model" in result
         assert result["problem_type"] == "regression"
 
+    @pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
     def test_auto_research_housing(self, tmp_path):
         memory = _make_mock_memory()
         llm = _make_mock_llm()
@@ -121,6 +130,7 @@ class TestEndToEndTimeSeries:
         )
         assert analysis["task_type"] == "timeseries"
 
+    @pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
     def test_auto_research_timeseries(self, tmp_path):
         memory = _make_mock_memory()
         llm = _make_mock_llm()

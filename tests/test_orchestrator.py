@@ -1,8 +1,11 @@
+import importlib.util
 import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+
+has_autogluon = importlib.util.find_spec("autogluon") is not None
 
 from auton.agents.orchestrator import OrchestratorAgent
 from auton.memory.store import MemoryStore
@@ -27,6 +30,7 @@ def _make_orch(tmp_path, memory=None):
     return OrchestratorAgent(memory=memory, output_dir=tmp_path, llm_client=mock_llm)
 
 
+@pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
 def test_orchestrator_runs_experiment_directly(tmp_path):
     orch = _make_orch(tmp_path)
     result = orch.run_experiment(
@@ -110,6 +114,7 @@ def test_orchestrator_detects_regression(tmp_path):
     assert result["task_type"] == "regression"
 
 
+@pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
 def test_orchestrator_auto_research_classification(tmp_path):
     """Run auto_research on iris with max_iterations=1 and fast_training."""
     orch = _make_orch(tmp_path)
