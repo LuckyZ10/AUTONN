@@ -1,6 +1,5 @@
-import asyncio
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from mcp import ClientSession
 from mcp.client.sse import sse_client

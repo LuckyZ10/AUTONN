@@ -1,7 +1,5 @@
 import json
 
-import pytest
-
 from auton.config import Settings
 from auton.llm import AnthropicCodingClient
 

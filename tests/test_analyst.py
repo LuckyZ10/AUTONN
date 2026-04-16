@@ -1,9 +1,11 @@
 import os
+
 os.environ["OPENAI_API_KEY"] = "test-key"
 
-import numpy as np
-from pathlib import Path
 from unittest.mock import MagicMock
+
+import numpy as np
+
 from auton.agents.analyst import AnalystAgent
 from auton.tools.analysis.evaluator import ModelEvaluator
 from auton.tools.analysis.report_generator import ReportGenerator

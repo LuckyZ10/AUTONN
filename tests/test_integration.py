@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 
 from auton.agents.orchestrator import OrchestratorAgent
 from auton.memory.store import MemoryStore
-from auton.tools.data.profiler import profile_data
-from auton.tools.data.problem_analyzer import ProblemAnalyzer
-from auton.tools.search.tabular_search import TabularSearch
 from auton.tools.analysis.report_generator import ReportGenerator
+from auton.tools.data.problem_analyzer import ProblemAnalyzer
+from auton.tools.data.profiler import profile_data
+from auton.tools.search.tabular_search import TabularSearch
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

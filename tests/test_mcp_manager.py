@@ -1,21 +1,12 @@
 import pytest
 
-from auton.mcp.manager import MCPManager
 from auton.llm.tool_registry import ToolRegistry
+from auton.mcp.manager import MCPManager
 from auton.mcp.tools import build_mcp_tools
 
 
 @pytest.mark.asyncio
 async def test_mcp_manager_mocked_tools(mocker, tmp_path):
-    config = {
-        "mcpServers": {
-            "fake-server": {
-                "type": "stdio",
-                "command": "echo",
-                "args": ["hello"],
-            }
-        }
-    }
     config_path = tmp_path / "mcp.json"
     config_path.write_text(
         '{"mcpServers": {"fake-server": {"type": "stdio", "command": "echo", "args": ["hello"]}}}'

@@ -1,7 +1,9 @@
 import os
+
 os.environ["OPENAI_API_KEY"] = "test-key"
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 from auton.agents.researcher import ResearcherAgent
 
 
@@ -42,11 +44,11 @@ def test_evaluate_feasibility_small_data_transformer():
 def test_search_papers_with_mock():
     """Test paper search with mocked arXiv API."""
     agent = _make_agent()
-    
+
     mock_papers = [
         {"title": "Test Paper", "authors": ["Author A"], "abstract": "Abstract", "url": "http://arxiv.org/abs/1234", "published": "2024-01-01", "categories": ["cs.LG"]}
     ]
-    
+
     with patch.object(agent.searcher, "search", return_value=mock_papers):
         papers = agent.search_papers("time series transformer")
         assert len(papers) == 1

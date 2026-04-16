@@ -27,7 +27,7 @@ def save_conversation(history: List[dict], output_dir: Path, experiment_id: str)
 async def chat_mode(
     data_path: str, target: str, timestamp: str, id_column: str, output_dir: str
 ):
-    settings = Settings()
+    Settings()
     memory = MemoryStore()
     orch = OrchestratorAgent(
         memory=memory,
@@ -141,7 +141,7 @@ def main():
             )
         )
     elif args.command == "experiment":
-        settings = Settings()
+        Settings()
         memory = MemoryStore()
         orch = OrchestratorAgent(memory=memory, output_dir=Path(args.output_dir))
         result = orch.run_experiment(

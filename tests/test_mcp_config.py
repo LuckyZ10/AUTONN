@@ -1,6 +1,5 @@
 import json
 import os
-from pathlib import Path
 
 from auton.mcp.config import load_mcp_config
 

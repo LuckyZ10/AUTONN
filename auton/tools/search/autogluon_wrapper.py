@@ -3,7 +3,6 @@ from typing import Dict
 
 import pandas as pd
 
-
 try:
     from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
 except ImportError:

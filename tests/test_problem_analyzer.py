@@ -1,7 +1,9 @@
 import os
+
 os.environ["OPENAI_API_KEY"] = "test-key"
 
 from pathlib import Path
+
 from auton.tools.data.problem_analyzer import ProblemAnalyzer
 from auton.tools.data.profiler import profile_data
 

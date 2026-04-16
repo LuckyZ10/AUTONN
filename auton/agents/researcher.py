@@ -1,4 +1,5 @@
 from typing import Dict, List, Optional
+
 from auton.memory.store import MemoryStore
 from auton.tools.research.arxiv_search import ArxivSearcher
 
@@ -42,7 +43,7 @@ class ResearcherAgent:
                 {"name": "TFT", "reason": "Temporal Fusion Transformer", "paper": "Lim et al. 2021"},
             ],
         }
-        
+
         suggestions = model_suggestions.get(task_type, model_suggestions["classification"])
         self.memory.add(
             f"Suggested {len(suggestions)} models for task_type={task_type}",
@@ -53,22 +54,21 @@ class ResearcherAgent:
     def evaluate_feasibility(self, model_name: str, data_profile: Dict) -> Dict:
         """Evaluate if a model is feasible given the data constraints."""
         n_rows = data_profile.get("n_rows", 0)
-        n_columns = data_profile.get("n_columns", 0)
-        
+
         # Simple heuristic rules
         issues = []
         score = 1.0
-        
+
         if "Transformer" in model_name or "TabNet" in model_name:
             if n_rows < 1000:
                 issues.append(f"{model_name} typically needs >1000 rows, have {n_rows}")
                 score -= 0.3
-        
+
         if "Deep" in model_name or "Neural" in model_name:
             if n_rows < 500:
                 issues.append(f"Deep model may underfit with {n_rows} rows")
                 score -= 0.2
-        
+
         return {
             "model": model_name,
             "feasible": score > 0.5,

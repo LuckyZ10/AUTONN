@@ -1,6 +1,5 @@
 from typing import List
 
-
 try:
     from mem0 import Memory
 except ImportError:
