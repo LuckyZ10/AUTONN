@@ -1,3 +1,6 @@
-from .client import ZhipuCodingClient
+from .client import LLMClient
 
-__all__ = ["ZhipuCodingClient"]
+# Backwards compat alias
+ZhipuCodingClient = LLMClient
+
+__all__ = ["LLMClient", "ZhipuCodingClient"]

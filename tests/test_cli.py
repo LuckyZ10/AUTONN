@@ -11,7 +11,7 @@ has_mem0 = importlib.util.find_spec("mem0ai") is not None
 @pytest.mark.skipif(not has_mem0, reason="mem0ai not installed")
 @pytest.mark.asyncio
 async def test_chat_mode_exits_on_quit(mocker, tmp_path):
-    os.environ["ZHIPU_API_KEY"] = "zhipu-key"
+    os.environ["LLM_API_KEY"] = "test-key"
 
     mock_input = mocker.patch("builtins.input", side_effect=["hello", "quit"])
 

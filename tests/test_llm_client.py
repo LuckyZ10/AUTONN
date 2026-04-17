@@ -3,15 +3,15 @@ import os
 import pytest
 
 from auton.config import Settings
-from auton.llm import ZhipuCodingClient
+from auton.llm import LLMClient
 
 
 @pytest.mark.skipif(
     not os.environ.get("RUN_LIVE_LLM_TESTS"),
     reason="Live LLM tests disabled (set RUN_LIVE_LLM_TESTS=1)",
 )
-def test_zhipu_client_chat():
-    client = ZhipuCodingClient()
+def test_llm_client_chat():
+    client = LLMClient()
     response = client.chat(
         messages=[
             {"role": "system", "content": "You are a helpful assistant."},
@@ -22,7 +22,7 @@ def test_zhipu_client_chat():
     assert response["content"] is not None
 
 
-def test_zhipu_client_tool_calling_mock(mocker):
+def test_llm_client_tool_calling_mock(mocker):
     mock_openai_cls = mocker.patch("auton.llm.client.OpenAI")
     mock_client = mocker.MagicMock()
     mock_create = mock_client.chat.completions.create
@@ -39,8 +39,8 @@ def test_zhipu_client_tool_calling_mock(mocker):
     mock_choice.message.tool_calls = [tool_call]
     mock_create.return_value.choices = [mock_choice]
 
-    settings = Settings(zhipu_api_key="fake-key")
-    client = ZhipuCodingClient(settings=settings)
+    settings = Settings(llm_api_key="fake-key")
+    client = LLMClient(settings=settings)
     response = client.chat(
         messages=[{"role": "user", "content": "run an experiment"}],
         tools=[

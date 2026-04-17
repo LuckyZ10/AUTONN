@@ -5,12 +5,12 @@ from openai import OpenAI
 from auton.config import Settings
 
 
-class ZhipuCodingClient:
+class LLMClient:
     def __init__(self, settings: Optional[Settings] = None):
         self.settings = settings or Settings()
         self._client = OpenAI(
-            api_key=self.settings.zhipu_api_key,
-            base_url=self.settings.zhipu_base_url,
+            api_key=self.settings.llm_api_key,
+            base_url=self.settings.llm_base_url,
         )
 
     def chat(
@@ -20,7 +20,7 @@ class ZhipuCodingClient:
         temperature: float = 0.7,
     ) -> Dict[str, Any]:
         kwargs: Dict[str, Any] = {
-            "model": self.settings.zhipu_model,
+            "model": self.settings.llm_model,
             "messages": messages,
             "temperature": temperature,
         }

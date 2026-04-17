@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from auton.agents.analyst import AnalystAgent
 from auton.agents.researcher import ResearcherAgent
-from auton.llm.client import ZhipuCodingClient
+from auton.llm.client import LLMClient
 from auton.llm.tool_registry import ToolRegistry
 from auton.memory.store import MemoryStore
 from auton.tools.data.feature_engine import FeatureEngineer
@@ -37,7 +37,7 @@ class OrchestratorAgent:
         self.memory = memory
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.llm = llm_client or ZhipuCodingClient()
+        self.llm = llm_client or LLMClient()
         self.tools = ToolRegistry()
         self.problem_analyzer = ProblemAnalyzer()
         self.researcher = ResearcherAgent(memory=memory)

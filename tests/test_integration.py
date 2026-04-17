@@ -2,7 +2,7 @@
 import importlib.util
 import os
 
-os.environ.setdefault("ZHIPU_API_KEY", "test-key")
+os.environ.setdefault("LLM_API_KEY", "test-key")
 
 from pathlib import Path
 from unittest.mock import MagicMock
