@@ -14,10 +14,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _make_mock_memory():
-    client = MagicMock()
-    client.add = MagicMock()
-    client.search = MagicMock(return_value={"results": []})
-    return MemoryStore(client=client)
+    return MemoryStore()
 
 
 # -------------------------------------------------------------------

@@ -22,8 +22,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _make_mock_memory():
-    """Create a mock MemoryStore that doesn't need mem0/OpenAI."""
-    return MagicMock(spec=MemoryStore)
+    return MemoryStore()
 
 
 def _make_mock_llm():

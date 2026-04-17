@@ -1,6 +1,5 @@
 import importlib.util
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,10 +12,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _make_mock_memory():
-    client = MagicMock()
-    client.add = MagicMock()
-    client.search = MagicMock(return_value={"results": []})
-    return MemoryStore(client=client)
+    return MemoryStore()
 
 
 @pytest.mark.skipif(not has_autogluon, reason="autogluon not installed")
