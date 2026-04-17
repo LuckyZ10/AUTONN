@@ -8,6 +8,7 @@ from auton.agents.researcher import ResearcherAgent
 from auton.llm.client import ZhipuCodingClient
 from auton.llm.tool_registry import ToolRegistry
 from auton.memory.store import MemoryStore
+from auton.tools.data.feature_engine import FeatureEngineer
 from auton.tools.data.problem_analyzer import ProblemAnalyzer
 from auton.tools.data.profiler import profile_data
 from auton.tools.search.autogluon_wrapper import TimeSeriesSearch
@@ -43,6 +44,7 @@ class OrchestratorAgent:
         self.analyst = AnalystAgent(memory=memory)
         self.last_experiment_id: Optional[str] = None
         self._register_tools()
+        self.feature_engineer = FeatureEngineer(self.llm)
 
     # ------------------------------------------------------------------
     # Tool registration
@@ -128,6 +130,35 @@ class OrchestratorAgent:
                 "required": ["experiment_id"],
             },
             func=self._tool_generate_report,
+        )
+        self.tools.register(
+            name="engineer_features",
+            description="Apply LLM-driven feature engineering to improve model performance.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "data_path": {"type": "string", "description": "Path to CSV file"},
+                    "target": {"type": "string", "description": "Target column"},
+                    "task_type": {"type": "string", "description": "classification/regression/timeseries"},
+                },
+                "required": ["data_path", "target", "task_type"],
+            },
+            func=self._tool_engineer_features,
+        )
+        self.tools.register(
+            name="optuna_quick_search",
+            description="Run a quick Optuna hyperparameter search with LightGBM.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "data_path": {"type": "string", "description": "Path to CSV file"},
+                    "target": {"type": "string", "description": "Target column"},
+                    "task_type": {"type": "string", "description": "classification/regression"},
+                    "n_trials": {"type": "integer", "description": "Number of trials", "default": 50},
+                },
+                "required": ["data_path", "target", "task_type"],
+            },
+            func=self._tool_optuna_quick_search,
         )
 
     # ------------------------------------------------------------------
@@ -248,6 +279,19 @@ class OrchestratorAgent:
 
         report_path = self.analyst.generate_report(experiment_id, report_data, exp_dir / "reports")
         return {"report_path": str(report_path), "experiment_id": experiment_id}
+
+    def _tool_engineer_features(self, data_path: str, target: str, task_type: str) -> Dict:
+        return self.feature_engineer.run(
+            data_path=Path(data_path), target=target, task_type=task_type,
+        )
+
+    def _tool_optuna_quick_search(self, data_path: str, target: str, task_type: str, n_trials: int = 50) -> Dict:
+        import importlib.util
+        if not importlib.util.find_spec("optuna") or not importlib.util.find_spec("lightgbm"):
+            return {"error": "optuna/lightgbm not installed. Install with: pip install optuna lightgbm"}
+        from auton.tools.search.optuna_search import OptunaSearch
+        search = OptunaSearch(mode="standalone")
+        return search.run(data_path=Path(data_path), target=target, task_type=task_type, n_trials=n_trials)
 
     # ------------------------------------------------------------------
     # Auto-research loop

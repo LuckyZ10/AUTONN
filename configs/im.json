@@ -1,0 +1,7 @@
+{
+  "im": {
+    "adapter": "hermes",
+    "session_timeout_minutes": 30,
+    "max_history_length": 50
+  }
+}

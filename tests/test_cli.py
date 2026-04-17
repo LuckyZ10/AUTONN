@@ -31,3 +31,18 @@ async def test_chat_mode_exits_on_quit(mocker, tmp_path):
     assert mock_input.call_count == 2
     assert mock_chat.call_count == 1
     mock_chat.assert_called_with([{"role": "user", "content": "hello"}])
+
+
+def test_cli_im_subcommand_exists():
+    import sys
+
+    from auton.cli import main
+
+    old_argv = sys.argv
+    sys.argv = ["auton", "im", "--help"]
+    try:
+        with pytest.raises(SystemExit) as exc:
+            main()
+        assert exc.value.code == 0
+    finally:
+        sys.argv = old_argv

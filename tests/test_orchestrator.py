@@ -133,3 +133,13 @@ def test_orchestrator_auto_research_classification(tmp_path):
     assert "report_path" in result
     # Check overall results file was saved
     assert (tmp_path / "auto_research_results.json").exists()
+
+
+def test_orchestrator_has_feature_engine_tool(tmp_path):
+    orch = _make_orch(tmp_path)
+    assert "engineer_features" in orch.tools
+
+
+def test_orchestrator_has_optuna_tools(tmp_path):
+    orch = _make_orch(tmp_path)
+    assert "optuna_quick_search" in orch.tools

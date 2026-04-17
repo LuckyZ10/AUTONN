@@ -128,6 +128,11 @@ def main():
     auto_parser.add_argument("--time-limit", type=int, default=300, help="Time limit per model (seconds)")
     auto_parser.add_argument("--output-dir", default="./experiments", help="Output directory")
 
+    # IM (WeChat) integration mode
+    im_parser = subparsers.add_parser("im", help="Start IM (WeChat) integration")
+    im_parser.add_argument("--adapter", default="hermes", help="IM adapter type")
+    im_parser.add_argument("--config", default="configs/im.json", help="IM config path")
+
     args = parser.parse_args()
 
     if args.command == "chat":
@@ -173,6 +178,17 @@ def main():
             print(f"  Experiment {exp['experiment_id']}: best_model={exp['search_result'].get('best_model')}")
         if result.get("report_path"):
             print(f"Report: {result['report_path']}")
+    elif args.command == "im":
+        from auton.im import ChatHandler, WechatAdapter
+
+        handler = ChatHandler()  # noqa: F841
+        adapter = WechatAdapter()  # noqa: F841
+        print(f"AUTONN IM mode — adapter={args.adapter}")
+        print("Press Ctrl+C to exit")
+        try:
+            asyncio.get_event_loop().run_forever()
+        except KeyboardInterrupt:
+            print("\nIM session ended.")
     else:
         parser.print_help()
 
