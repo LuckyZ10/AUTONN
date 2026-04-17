@@ -5,10 +5,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-has_autogluon = importlib.util.find_spec("autogluon") is not None
-
 from auton.agents.orchestrator import OrchestratorAgent
 from auton.memory.store import MemoryStore
+
+has_autogluon = importlib.util.find_spec("autogluon") is not None
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

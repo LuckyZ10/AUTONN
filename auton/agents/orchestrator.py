@@ -5,10 +5,8 @@ from typing import Any, Dict, List, Optional
 
 from auton.agents.analyst import AnalystAgent
 from auton.agents.researcher import ResearcherAgent
-from auton.llm.anthropic_client import AnthropicCodingClient
+from auton.llm.client import ZhipuCodingClient
 from auton.llm.tool_registry import ToolRegistry
-from auton.mcp.manager import MCPManager
-from auton.mcp.tools import build_mcp_tools
 from auton.memory.store import MemoryStore
 from auton.tools.data.problem_analyzer import ProblemAnalyzer
 from auton.tools.data.profiler import profile_data
@@ -34,36 +32,17 @@ class OrchestratorAgent:
         memory: MemoryStore,
         output_dir: Path,
         llm_client: Optional[Any] = None,
-        mcp_config_path: Optional[Path] = None,
     ):
         self.memory = memory
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.llm = llm_client or AnthropicCodingClient()
+        self.llm = llm_client or ZhipuCodingClient()
         self.tools = ToolRegistry()
         self.problem_analyzer = ProblemAnalyzer()
         self.researcher = ResearcherAgent(memory=memory)
         self.analyst = AnalystAgent(memory=memory)
         self.last_experiment_id: Optional[str] = None
         self._register_tools()
-        self.mcp_manager: Optional[MCPManager] = None
-        self.mcp_config_path = mcp_config_path
-
-    async def initialize(self):
-        """Connect to MCP servers if configured."""
-        if self.mcp_config_path and self.mcp_config_path.exists():
-            self.mcp_manager = MCPManager(self.mcp_config_path)
-            await self.mcp_manager.connect_all()
-            build_mcp_tools(self.mcp_manager, self.tools)
-            self.memory.add(
-                f"MCP servers connected: {list(self.mcp_manager.tools.keys())}",
-                agent_id="orchestrator",
-            )
-
-    async def close(self):
-        if self.mcp_manager:
-            await self.mcp_manager.disconnect_all()
-            self.mcp_manager = None
 
     # ------------------------------------------------------------------
     # Tool registration

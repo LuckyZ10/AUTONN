@@ -7,8 +7,8 @@ from auton.llm import ZhipuCodingClient
 
 
 @pytest.mark.skipif(
-    not os.environ.get("ZHIPU_API_KEY"),
-    reason="ZHIPU_API_KEY not set",
+    not os.environ.get("RUN_LIVE_LLM_TESTS"),
+    reason="Live LLM tests disabled (set RUN_LIVE_LLM_TESTS=1)",
 )
 def test_zhipu_client_chat():
     client = ZhipuCodingClient()
