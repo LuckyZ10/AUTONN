@@ -1,10 +1,12 @@
 import time
 from collections import defaultdict
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 
 class ChatHandler:
-    def __init__(self, max_history: int = 50, timeout_seconds: int = 1800):
+    def __init__(self, orchestrator=None, max_history: int = 50, timeout_seconds: int = 1800):
+        self.orchestrator = orchestrator
         self.max_history = max_history
         self.timeout_seconds = timeout_seconds
         self._sessions: Dict[str, List[Dict]] = defaultdict(list)
@@ -31,6 +33,28 @@ class ChatHandler:
                 "message": "/status - Check experiment status\n/report <id> - Get report\n/stop - Stop current experiment\n/help - Show this help",
             }
         return None
+
+    async def process_message(self, user_id: str, text: str) -> str:
+        cmd_result = self.handle_special_command(user_id, text)
+        if cmd_result:
+            return cmd_result["message"]
+
+        self.add_message(user_id, "user", text)
+
+        if self.orchestrator is None:
+            return "No orchestrator configured."
+
+        history = self.get_history(user_id)
+        reply = await self.orchestrator.chat(history)
+        self.add_message(user_id, "assistant", reply)
+        return reply
+
+    def handle_file_upload(self, user_id: str, filename: str, content: bytes, upload_dir: Path) -> Dict[str, Any]:
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        saved_path = upload_dir / filename
+        saved_path.write_bytes(content)
+        self.add_message(user_id, "user", f"User uploaded file: {filename} at {saved_path}")
+        return {"saved_path": str(saved_path), "filename": filename}
 
     def cleanup_expired(self):
         now = time.time()

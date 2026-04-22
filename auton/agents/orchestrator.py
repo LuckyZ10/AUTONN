@@ -160,6 +160,22 @@ class OrchestratorAgent:
             },
             func=self._tool_optuna_quick_search,
         )
+        self.tools.register(
+            name="optuna_refine",
+            description="Refine hyperparameters around a baseline using Optuna with narrower search ranges.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "data_path": {"type": "string", "description": "Path to CSV file"},
+                    "target": {"type": "string", "description": "Target column"},
+                    "task_type": {"type": "string", "description": "classification/regression"},
+                    "n_trials": {"type": "integer", "description": "Number of refine trials", "default": 100},
+                    "patience": {"type": "integer", "description": "Early stopping patience", "default": 20},
+                },
+                "required": ["data_path", "target", "task_type"],
+            },
+            func=self._tool_optuna_refine,
+        )
 
     # ------------------------------------------------------------------
     # Tool implementations
@@ -293,6 +309,17 @@ class OrchestratorAgent:
         search = OptunaSearch(mode="standalone")
         return search.run(data_path=Path(data_path), target=target, task_type=task_type, n_trials=n_trials)
 
+    def _tool_optuna_refine(self, data_path: str, target: str, task_type: str, n_trials: int = 100, patience: int = 20) -> Dict:
+        import importlib.util
+        if not importlib.util.find_spec("optuna") or not importlib.util.find_spec("lightgbm"):
+            return {"error": "optuna/lightgbm not installed. Install with: pip install optuna lightgbm"}
+        from auton.tools.search.optuna_search import OptunaSearch
+        search = OptunaSearch(mode="refine")
+        return search.run(
+            data_path=Path(data_path), target=target, task_type=task_type,
+            n_trials=n_trials, patience=patience,
+        )
+
     # ------------------------------------------------------------------
     # Auto-research loop
     # ------------------------------------------------------------------
@@ -308,14 +335,16 @@ class OrchestratorAgent:
         time_limit: int = 300,
     ) -> Dict:
         """
-        Full automated research loop:
+        Full automated research loop (7 steps):
         1. Profile data + detect problem type
-        2. Run baseline experiment
-        3. If not good enough, research new models
-        4. Run improved experiment
-        5. Generate report
+        2. Analyze problem
+        3. Feature engineering
+        4. Run experiment on processed data
+        5. Optuna trigger check (top-2 gap)
+        6. Optuna refine (conditional)
+        7. Generate report
         """
-        # Step 1: Profile + Detect
+        # Step 1: Profile
         profile = profile_data(Path(data_path))
         analysis = self.problem_analyzer.analyze(profile, target, data_path=Path(data_path))
         task_type = analysis["task_type"]
@@ -326,10 +355,28 @@ class OrchestratorAgent:
         )
 
         experiments = []
+        optuna_result = None
+        fe_result = None
+        processed_path = data_path
 
-        # Step 2: Run baseline
+        # Step 2: Problem analysis (already done above)
+        # Step 3: Feature engineering (skip for timeseries)
+        if task_type in ("classification", "regression"):
+            try:
+                fe_result = self._tool_engineer_features(
+                    data_path=data_path, target=target, task_type=task_type,
+                )
+                processed_path = fe_result.get("processed_path", data_path)
+                self.memory.add(
+                    f"Feature engineering: {fe_result.get('shape_before')} -> {fe_result.get('shape_after')}",
+                    agent_id="orchestrator",
+                )
+            except Exception as e:
+                self.memory.add(f"Feature engineering skipped: {e}", agent_id="orchestrator")
+
+        # Step 4: Run experiment on processed data
         baseline_result = self._tool_run_experiment(
-            data_path=data_path,
+            data_path=processed_path,
             target=target,
             timestamp=timestamp,
             id_column=id_column,
@@ -339,50 +386,60 @@ class OrchestratorAgent:
         )
         experiments.append(baseline_result)
 
+        # Step 5-6: Optuna trigger check + conditional refine
+        leaderboard = baseline_result.get("search_result", {}).get("leaderboard", [])
+        if len(leaderboard) >= 2 and task_type in ("classification", "regression"):
+            top1_score = leaderboard[0].get("score_test", 0)
+            top2_score = leaderboard[1].get("score_test", 0)
+            gap = abs(top1_score - top2_score)
+
+            if gap < 0.005:
+                try:
+                    optuna_result = self._tool_optuna_refine(
+                        data_path=processed_path,
+                        target=target,
+                        task_type=task_type,
+                    )
+                    self.memory.add(
+                        f"Optuna refine: improvement={optuna_result.get('improvement', 'N/A')}",
+                        agent_id="orchestrator",
+                    )
+                except Exception as e:
+                    self.memory.add(f"Optuna refine skipped: {e}", agent_id="orchestrator")
+
         results_summary = {
             "status": "completed",
             "task_type": task_type,
             "analysis": analysis,
             "experiments": experiments,
             "total_iterations": 1,
+            "feature_engineering": fe_result,
+            "optuna_refine": optuna_result,
         }
 
-        # Step 3-4: Iterate if needed
-        for i in range(1, max_iterations):
-            suggestions = self.researcher.suggest_models(task_type, data_profile=profile)
-            self.memory.add(
-                f"Iteration {i + 1}: Found {len(suggestions)} model suggestions",
-                agent_id="orchestrator",
-            )
-
-            iter_result = self._tool_run_experiment(
-                data_path=data_path,
-                target=target,
-                timestamp=timestamp,
-                id_column=id_column,
-                task_type=task_type,
-                preset=preset,
-                time_limit=time_limit,
-            )
-            experiments.append(iter_result)
-            results_summary["total_iterations"] = i + 1
-
-        # Step 5: Generate final report
+        # Step 7: Generate report (enhanced)
         if experiments:
             best_exp = experiments[-1]
+            report_data = {
+                "profile": profile,
+                "search_result": best_exp.get("search_result", {}),
+                "task_type": task_type,
+            }
+            if fe_result:
+                report_data["feature_engineering"] = fe_result
+            if optuna_result:
+                report_data["optuna_refine"] = optuna_result
+
             report = self.analyst.generate_report(
                 best_exp["experiment_id"],
-                {
-                    "profile": profile,
-                    "search_result": best_exp.get("search_result", {}),
-                    "task_type": task_type,
-                },
+                report_data,
                 Path(best_exp["output_dir"]) / "reports",
             )
             results_summary["report_path"] = str(report)
 
         self.memory.add(
-            f"Auto-research completed: {results_summary['total_iterations']} iterations, task_type={task_type}",
+            f"Auto-research completed: task_type={task_type}, "
+            f"fe={'yes' if fe_result else 'no'}, optuna={'yes' if optuna_result else 'no'}",
             agent_id="orchestrator",
         )
 

@@ -181,12 +181,25 @@ def main():
     elif args.command == "im":
         from auton.im import ChatHandler, WechatAdapter
 
-        handler = ChatHandler()  # noqa: F841
+        memory = MemoryStore()
+        orch = OrchestratorAgent(memory=memory, output_dir=Path("./experiments"))
+        handler = ChatHandler(orchestrator=orch)
         adapter = WechatAdapter()  # noqa: F841
+        upload_dir = Path("./experiments/uploads")
+        upload_dir.mkdir(parents=True, exist_ok=True)
         print(f"AUTONN IM mode — adapter={args.adapter}")
-        print("Press Ctrl+C to exit")
+        print("Type messages (Ctrl+C to exit)")
         try:
-            asyncio.get_event_loop().run_forever()
+            while True:
+                try:
+                    user_input = input("\nUser: ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    print("\nIM session ended.")
+                    break
+                if not user_input:
+                    continue
+                reply = asyncio.run(handler.process_message("cli_user", user_input))
+                print(f"\nBot: {reply}")
         except KeyboardInterrupt:
             print("\nIM session ended.")
     else:

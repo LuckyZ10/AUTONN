@@ -68,3 +68,62 @@ def test_optuna_import_guard():
     from auton.tools.search.optuna_search import OptunaSearch
 
     assert OptunaSearch is not None
+
+
+@pytest.mark.skipif(not has_deps, reason="optuna/lightgbm not installed")
+def test_refine_mode_classification(tmp_path):
+    import pandas as pd
+    from sklearn.datasets import make_classification
+    from auton.tools.search.optuna_search import OptunaSearch
+
+    X, y = make_classification(
+        n_samples=200, n_features=10, n_classes=2, random_state=42
+    )
+    df = pd.DataFrame(X, columns=[f"f{i}" for i in range(10)])
+    df["target"] = y
+    data_path = tmp_path / "cls.csv"
+    df.to_csv(data_path, index=False)
+
+    search = OptunaSearch(mode="refine")
+    result = search.run(
+        data_path=data_path,
+        target="target",
+        task_type="classification",
+        n_trials=10,
+        patience=5,
+    )
+
+    assert result["status"] == "completed"
+    assert result["mode"] == "refine"
+    assert "best_params" in result
+    assert "seed_params" in result
+    assert "improvement" in result
+    assert "baseline_score" in result
+    assert isinstance(result["improvement"], float)
+
+
+@pytest.mark.skipif(not has_deps, reason="optuna/lightlbm not installed")
+def test_early_stopping(tmp_path):
+    import pandas as pd
+    from sklearn.datasets import make_classification
+    from auton.tools.search.optuna_search import OptunaSearch
+
+    X, y = make_classification(
+        n_samples=200, n_features=10, n_classes=2, random_state=42
+    )
+    df = pd.DataFrame(X, columns=[f"f{i}" for i in range(10)])
+    df["target"] = y
+    data_path = tmp_path / "cls.csv"
+    df.to_csv(data_path, index=False)
+
+    search = OptunaSearch(mode="standalone")
+    result = search.run(
+        data_path=data_path,
+        target="target",
+        task_type="classification",
+        n_trials=100,
+        patience=2,
+    )
+
+    assert result["status"] == "completed"
+    assert result["n_trials"] < 100

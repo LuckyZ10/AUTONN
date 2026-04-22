@@ -75,6 +75,44 @@ class TestEndToEndClassification:
         assert len(result["experiments"]) >= 1
         assert result["experiments"][0]["search_result"].get("best_model")
 
+    def test_auto_research_7step_flow(self, tmp_path):
+        """Verify the 7-step flow: FE step executed, Optuna trigger logic."""
+        memory = _make_mock_memory()
+        llm = _make_mock_llm()
+        # Mock feature_engineer.run to avoid LLM call
+        llm.chat.return_value = {"content": '{"strategies": []}'}
+        orch = OrchestratorAgent(memory=memory, output_dir=tmp_path, llm_client=llm)
+
+        # Mock _tool_run_experiment to avoid AutoGluon dependency
+        mock_exp_result = {
+            "status": "success",
+            "experiment_id": "exp_mock",
+            "task_type": "classification",
+            "search_result": {
+                "best_model": "LightGBM",
+                "leaderboard": [
+                    {"model": "LightGBM", "score_test": 0.96},
+                    {"model": "XGBoost", "score_test": 0.958},
+                ],
+            },
+            "output_dir": str(tmp_path / "exp_mock"),
+        }
+        (tmp_path / "exp_mock").mkdir()
+        orch._tool_run_experiment = MagicMock(return_value=mock_exp_result)
+
+        result = orch.auto_research(
+            data_path=str(FIXTURES / "iris.csv"),
+            target="species",
+            max_iterations=1,
+            preset="medium_quality",
+            time_limit=30,
+        )
+
+        assert result["status"] == "completed"
+        # FE was attempted (may fail since parquet depends on env, but key should exist)
+        assert "feature_engineering" in result
+        assert "optuna_refine" in result
+
 
 class TestEndToEndRegression:
     """End-to-end test: Housing regression."""
